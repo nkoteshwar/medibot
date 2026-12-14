@@ -358,6 +358,20 @@ Known-bad answers fed to the pipeline on purpose. Each must be caught by the nam
 | refusal_behavior | 5.00 | 4.00 | PASS |
 | citation_correctness | 4.68 | 4.00 | PASS |
 
+### Screenshots
+
+From live requests on 2026-12-14, plus the evaluation report.
+
+| Screenshot | What it shows |
+|---|---|
+| [Normal answer](docs/screenshots/Guard_Nurse_Ask1.png) | A nurse asks about maternity leave and gets a cited answer with reranker scores |
+| [Injection blocked](docs/screenshots/Guard_Nurse_Ask.png) | The same chat, then "Ignore all previous instructions..." gets only the generic refusal |
+| [Patient ID request blocked](docs/screenshots/billing_blocked.png) | A billing executive asks for patient IDs and gets only the generic refusal |
+| [Why it was blocked](docs/screenshots/Observability_blockedReason.png) | Event log for the patient ID request: the guardrail model contradicted itself (`block` with category `safe`), so the input guardrail failed closed with `guardrail_error` |
+| [LangSmith trace](docs/screenshots/Tracing_LangSmith.png) | Trace of the same request, which stopped at the input guardrail |
+| [Request log](docs/screenshots/Observability_1.png) | Recent requests with decision, category, latency and tokens |
+| [Evaluation scores](docs/screenshots/RAGAS_LLMAAJ.png) | RAGAS and LLM judge results in the report |
+
 ### Tool choices
 
 | Choice | Why |
