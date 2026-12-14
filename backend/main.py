@@ -18,7 +18,7 @@ from backend.auth import (
     get_current_user,
     DEMO_USERS
 )
-from backend.router import route_and_execute
+from guardrail_pipeline.service import run_guarded
 from backend.ingestion import get_vector_store, build_vector_store
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -54,7 +54,6 @@ class LoginResponse(BaseModel):
 
 class ChatRequest(BaseModel):
     question: str = Field(..., example="What is the IV infusion protocol for pediatric patients?")
-    role: Optional[str] = Field(None, example="nurse")
 
 class SourceCitation(BaseModel):
     source_document: str
@@ -64,11 +63,12 @@ class SourceCitation(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     sources: List[SourceCitation]
-    retrieval_type: str  # "hybrid_rag" or "sql_rag"
+    retrieval_type: str  # "hybrid_rag", "sql_rag" or "blocked"
     role: str
     sql_query: Optional[str] = None
     access_blocked: Optional[bool] = False
     rerank_logs: Optional[List[Dict[str, Any]]] = None
+    request_id: str  # quote this to look the request up in the trace and event log
 
 # Endpoints
 
@@ -149,21 +149,14 @@ def get_role_collections(role: str):
 @app.post("/chat", response_model=ChatResponse)
 def chat_endpoint(
     req: ChatRequest,
-    current_user: Optional[dict] = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ):
     """
-    Main RAG endpoint. Accepts question and role (from token or request body),
+    Main RAG endpoint. Accepts a question, takes the role from the login token only,
     applies RBAC filter, routes to hybrid+rerank RAG or SQL RAG,
     and returns answer + sources + retrieval_type + role.
     """
-    # Determine authenticated role
-    if current_user and "role" in current_user:
-        active_role = current_user["role"]
-    elif req.role:
-        active_role = req.role.lower().strip()
-    else:
-        # Default fallback
-        active_role = "general_staff"
+    active_role = current_user.get("role")
 
     if active_role not in ROLE_COLLECTION_ACCESS:
         raise HTTPException(
@@ -173,8 +166,14 @@ def chat_endpoint(
         
     logger.info(f"[/chat] Question: '{req.question}' | Active Role: '{active_role}'")
     
-    # Route through the intelligent routing pipeline
-    result = route_and_execute(question=req.question, role=active_role)
+    # Input guardrail -> routing pipeline -> output guardrail
+    guarded = run_guarded(question=req.question, role=active_role)
+    if guarded.decision == "error":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"MediBot is temporarily unavailable. Reference: {guarded.request_id}"
+        )
+    result = guarded.response
     
     sources = [
         SourceCitation(
@@ -192,13 +191,14 @@ def chat_endpoint(
         role=active_role,
         sql_query=result.get("sql_query"),
         access_blocked=result.get("access_blocked", False),
-        rerank_logs=result.get("rerank_logs", [])
+        rerank_logs=result.get("rerank_logs", []),
+        request_id=guarded.request_id
     )
 
 @app.post("/admin/reindex")
-def trigger_reindex(current_user: Optional[dict] = Depends(get_current_user)):
+def trigger_reindex(current_user: dict = Depends(get_current_user)):
     """Admin endpoint to re-run ingestion."""
-    if current_user and current_user.get("role") != "admin":
+    if current_user.get("role") != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only administrators may trigger document re-indexing."

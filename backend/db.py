@@ -2,21 +2,15 @@ import os
 import re
 import sqlite3
 from typing import Dict, Any, Tuple
-from langchain_groq import ChatGroq
 from langchain_community.utilities import SQLDatabase
 from langchain_core.prompts import ChatPromptTemplate
-from backend.config import GROQ_MODEL, GROQ_API_KEY, DB_PATH
+from langsmith import traceable
+from backend.config import DB_PATH
+from backend.llm import get_llm
+from guardrail_pipeline.observability import log_event
 
 # Initialize database utility
 db = SQLDatabase.from_uri(f"sqlite:///{DB_PATH}")
-
-def get_llm():
-    return ChatGroq(
-        model=GROQ_MODEL,
-        temperature=0,
-        api_key=GROQ_API_KEY,
-        reasoning_format="parsed"
-    )
 
 def clean_sql(raw: str) -> str:
     """
@@ -96,6 +90,7 @@ def sql_rag_chain(question: str) -> str:
     answer_res = chain_ans.invoke({"question": question, "sql": sql, "result": db_result})
     return answer_res.content
 
+@traceable(name="sql_rag")
 def run_sql_rag_with_metadata(question: str) -> Dict[str, Any]:
     """Helper to return answer along with executed query and sources."""
     llm = get_llm()
@@ -120,6 +115,7 @@ def run_sql_rag_with_metadata(question: str) -> Dict[str, Any]:
     ])
     chain_ans = prompt_ans | llm
     answer = chain_ans.invoke({"question": question, "sql": sql, "result": db_result}).content
+    log_event("sql_rag", sql=sql, result=str(db_result), answer=answer)
     
     return {
         "answer": answer,

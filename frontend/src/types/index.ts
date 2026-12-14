@@ -38,7 +38,7 @@ export interface Message {
   sender: "user" | "bot";
   text: string;
   timestamp: string;
-  retrieval_type?: "hybrid_rag" | "sql_rag";
+  retrieval_type?: "hybrid_rag" | "sql_rag" | "blocked";
   sources?: SourceCitation[];
   sql_query?: string;
   access_blocked?: boolean;

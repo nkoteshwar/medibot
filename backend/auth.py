@@ -83,8 +83,12 @@ def decode_access_token(token: str) -> dict:
             detail="Invalid authentication token."
         )
 
-def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Security(security)) -> Optional[dict]:
+def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Security(security)) -> dict:
     if not credentials:
-        return None
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Please log in to continue.",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
     token = credentials.credentials
     return decode_access_token(token)

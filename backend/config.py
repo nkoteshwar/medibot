@@ -1,4 +1,5 @@
 import os
+import secrets
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -12,9 +13,12 @@ load_dotenv(dotenv_path=ENV_PATH)
 # Model & Provider configs
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "groq").lower()  # "groq" or "ollama"
+GUARDRAIL_MODEL = os.getenv("GUARDRAIL_MODEL", GROQ_MODEL)
+JUDGE_MODEL = os.getenv("JUDGE_MODEL", "openai/gpt-oss-120b")
 EMBED_MODEL = os.getenv("EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
 RERANK_MODEL = os.getenv("RERANK_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2")
-JWT_SECRET = os.getenv("JWT_SECRET", "medibot-secret-key-super-secure-2026")
+JWT_SECRET = os.getenv("JWT_SECRET") or secrets.token_hex(32)  # unset: random, logins end when the server restarts
 
 # Paths
 QDRANT_STORAGE_PATH = str(BASE_DIR / "qdrant_storage")

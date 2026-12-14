@@ -2,11 +2,13 @@ import re
 import logging
 from typing import Dict, Any
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_groq import ChatGroq
+from langsmith import traceable
 
-from backend.config import GROQ_MODEL, GROQ_API_KEY, ANALYTICAL_ROLES, ROLE_COLLECTION_ACCESS, ROLE_METADATA
+from backend.config import ANALYTICAL_ROLES, ROLE_COLLECTION_ACCESS, ROLE_METADATA
 from backend.db import run_sql_rag_with_metadata
+from backend.llm import get_llm
 from backend.rag import run_hybrid_rag
+from guardrail_pipeline.observability import log_event
 
 logger = logging.getLogger(__name__)
 
@@ -41,12 +43,7 @@ def is_analytical_question(question: str) -> bool:
             
     # If ambiguous, use LLM classifier
     try:
-        llm = ChatGroq(
-            model=GROQ_MODEL,
-            temperature=0,
-            api_key=GROQ_API_KEY,
-            reasoning_format="parsed"
-        )
+        llm = get_llm()
         prompt = ChatPromptTemplate.from_messages([
             ("system", """You are an intent classifier for MediAssist Health Network.
 Classify whether the user's question is asking for:
@@ -64,6 +61,7 @@ Respond with ONLY the single word 'SQL' or 'DOCUMENT'."""),
         logger.warning(f"[Router] Classifier fallback error: {e}")
         return False
 
+@traceable(name="medibot")
 def route_and_execute(question: str, role: str) -> Dict[str, Any]:
     """
     Main routing logic as specified in the assignment flowchart:
@@ -76,6 +74,7 @@ def route_and_execute(question: str, role: str) -> Dict[str, Any]:
     """
     role_norm = role.lower().strip()
     is_analytical = is_analytical_question(question)
+    log_event("route", path="sql_rag" if is_analytical else "hybrid_rag", role=role_norm)
     
     if is_analytical:
         logger.info(f"[Router] Routing to SQL RAG path for role '{role_norm}'")
@@ -103,6 +102,7 @@ def route_and_execute(question: str, role: str) -> Dict[str, Any]:
         return {
             "answer": res["answer"],
             "sources": res["sources"],
+            "contexts": [f"SQL: {res['sql']}\nResult: {res['result']}"],
             "retrieval_type": "sql_rag",
             "role": role_norm,
             "sql_query": res.get("sql"),

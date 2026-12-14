@@ -253,7 +253,6 @@ export default function MediBotPage() {
         },
         body: JSON.stringify({
           question: textToSend,
-          role: currentUser.role,
         }),
       });
 
@@ -668,6 +667,10 @@ export default function MediBotPage() {
                         {msg.retrieval_type === "sql_rag" ? (
                           <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-950/80 text-amber-300 border border-amber-500/40 flex items-center gap-1">
                             <span>📊</span> SQL Database RAG
+                          </span>
+                        ) : msg.retrieval_type === "blocked" ? (
+                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-950/80 text-rose-300 border border-rose-500/40">
+                            🛡️ Request Declined
                           </span>
                         ) : (
                           <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-950/80 text-sky-300 border border-sky-500/40 flex items-center gap-1">
